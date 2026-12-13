@@ -26,7 +26,14 @@ def world_bank():
  rows=d[1] if isinstance(d,list) and len(d)>1 and d[1] else []
  return [{"title":f"India population — World Bank ({x.get('date')})","summary":f"Indicator SP.POP.TOTL reports {x.get('value')} for India in {x.get('date')}.","url":"https://data.worldbank.org/indicator/SP.POP.TOTL?locations=IN","license_note":"Cite indicator and check World Bank terms."} for x in rows[:3]]
 def owid():
- return [{"title":"Our World in Data — global research and data","summary":"Our World in Data publishes research and data visualizations on global development. Select a specific chart and verify its metadata before writing.","url":"https://ourworldindata.org/","license_note":"Many charts are CC BY; check individual chart source and licence."}]
+ import csv,io
+ url="https://ourworldindata.org/grapher/life-expectancy.csv"
+ response=requests.get(url,params={"tab":"table","time":"latest"},headers=HEADERS,timeout=TIMEOUT)
+ response.raise_for_status()
+ rows=list(csv.DictReader(io.StringIO(response.text)))
+ chosen=[x for x in rows if x.get("Entity") in ("World","India","China","United States")]
+ if not chosen: chosen=rows[:3]
+ return [{"title":f"Life expectancy — {x.get('Entity','Country')} ({x.get('Year','latest')})","summary":f"Our World in Data's life expectancy dataset reports {x.get('Life expectancy','a value not listed')} years for {x.get('Entity','this location')} in {x.get('Year','the latest year available')}.","url":"https://ourworldindata.org/grapher/life-expectancy","license_note":"Check the chart page for underlying source and CC BY attribution requirements."} for x in chosen[:3]]
 def loc():
  d=get_json("https://www.loc.gov/search/",{"fo":"json","q":"science history","c":3})
  return [{"title":x.get("title"),"summary":str(x.get("description",["Library of Congress catalogue record."])[0])[:1100],"url":x.get("id","https://www.loc.gov/"),"license_note":"Rights vary by item; check the rights advisory."} for x in d.get("results",[])[:3]]
