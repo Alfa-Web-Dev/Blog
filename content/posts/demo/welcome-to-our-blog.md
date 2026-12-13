@@ -4,7 +4,7 @@ description: "What you can expect from this blog: practical guides, updates and 
 date: "2026-12-13"
 updated: "2026-12-13"
 tags: ["announcement"]
-author: "Example Team"
+author: "Demo Site"
 ---
 
 Welcome! This is a sample post that shows how the blog engine renders Markdown.

@@ -3,6 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
+    "add-site": "node scripts/add-site.mjs",
     "dev": "next dev",
     "build": "next build",
     "start": "next start",

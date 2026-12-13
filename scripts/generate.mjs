@@ -19,7 +19,20 @@ if (!apiKey) {
 
 const MODEL = process.env.CLAUDE_MODEL || "claude-sonnet-5-5";
 const root = process.cwd();
-const sites = JSON.parse(fs.readFileSync(path.join(root, "content", "sites.json"), "utf8"));
+const sites = JSON.parse(fs.readFileSync(path.join(root, "content", "sites.json"), "utf8")).map((s) => {
+  const domain = s.domain.replace(/\/+$/, "");
+  const name = s.name ?? new URL(domain).hostname.replace(/^www\./, "");
+  return {
+    ...s,
+    domain,
+    name,
+    description: s.description ?? `Articles and guides from ${name}.`,
+    language: s.language ?? "en",
+    author: s.author ?? { name },
+    topics: s.topics ?? [],
+    tone: s.tone ?? "clear, helpful, practical",
+  };
+});
 const only = arg("site");
 const count = Number(arg("count") || 1);
 

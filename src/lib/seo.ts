@@ -1,5 +1,5 @@
 import type { Site } from "./sites";
-import { blogUrl, postUrl } from "./sites";
+import { blogUrl, postUrl, homeUrl } from "./sites";
 import type { Post } from "./posts";
 
 export function esc(s: string): string {
@@ -43,7 +43,7 @@ export function articleJsonLd(site: Site, post: Post) {
 
 export function breadcrumbJsonLd(site: Site, post?: Post) {
   const items = [
-    { name: "Home", url: site.domain },
+    { name: "Home", url: homeUrl(site) },
     { name: "Blog", url: blogUrl(site) },
   ];
   if (post) items.push({ name: post.title, url: postUrl(site, post.slug) });

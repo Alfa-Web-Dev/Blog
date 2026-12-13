@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { getSite, postUrl, blogUrl } from "@/lib/sites";
+import { getSite, postUrl, blogUrl, homeUrl } from "@/lib/sites";
 import { getPost, relatedPosts } from "@/lib/posts";
 import { articleJsonLd, breadcrumbJsonLd } from "@/lib/seo";
 
@@ -47,12 +47,12 @@ export default async function PostPage({ params }: Props) {
         }}
       />
       <nav aria-label="Breadcrumb">
-        <a href={site.domain}>Home</a> › <a href={blogUrl(site)}>Blog</a>
+        <a href={homeUrl(site)}>Home</a> › <a href={blogUrl(site)}>Blog</a>
       </nav>
       <article>
         <h1>{post.title}</h1>
         <p>
-          By <a href={site.author.url ?? site.domain}>{post.author || site.author.name}</a> ·{" "}
+          By <a href={site.author.url ?? homeUrl(site)}>{post.author || site.author.name}</a> ·{" "}
           <time dateTime={post.date}>{post.date}</time>
           {post.updated !== post.date && (
             <>

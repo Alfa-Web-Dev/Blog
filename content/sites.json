@@ -1,15 +1,8 @@
 [
   {
-    "id": "example",
-    "name": "Example Site",
+    "id": "demo",
     "domain": "https://www.example.com",
-    "blogPath": "/blog",
-    "description": "Tips, guides and news from Example Site.",
-    "language": "en",
-    "author": { "name": "Example Team", "url": "https://www.example.com/about" },
-    "logo": "https://www.example.com/logo.png",
-    "topics": ["topic one", "topic two"],
-    "tone": "clear, helpful, practical, first-hand",
-    "sameAs": []
+    "name": "Demo Site",
+    "topics": ["getting started"]
   }
 ]

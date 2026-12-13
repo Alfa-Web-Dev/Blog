@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { getSite, blogUrl } from "@/lib/sites";
+import { getSite, blogUrl, homeUrl } from "@/lib/sites";
 import { getPosts } from "@/lib/posts";
 import { blogJsonLd, breadcrumbJsonLd } from "@/lib/seo";
 
@@ -37,7 +37,7 @@ export default async function BlogIndex({ params }: Props) {
         }}
       />
       <nav aria-label="Breadcrumb">
-        <a href={site.domain}>Home</a> › Blog
+        <a href={homeUrl(site)}>Home</a> › Blog
       </nav>
       <h1>{site.name} Blog</h1>
       <p>{site.description}</p>
