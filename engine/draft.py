@@ -43,7 +43,7 @@ def make_draft(records):
         "body_markdown, tags (array of strings). The article must include an introduction, "
         "3-5 informative sections, a concise takeaway, and Sources & further reading using "
         "the supplied URLs. Make it useful rather than padded. "
-        "Research records:\\n" + json.dumps(records[:8], ensure_ascii=False)
+        "Research records:\n" + json.dumps(records[:8], ensure_ascii=False)
     )
     payload = {
         "model": model,
@@ -95,26 +95,26 @@ def save_draft(article):
     folder = Path("content/pending")
     folder.mkdir(parents=True, exist_ok=True)
     path = folder / f"{article['date']}-{article['slug']}.md"
-    sources = "\\n".join(
+    sources = "\n".join(
         f"- [{item.get('title', 'Source')}]({item.get('url', '')}) — "
         f"{item.get('source')}. {item.get('license_note', '')}"
         for item in article["sources"]
     )
     tags = ", ".join(json.dumps(tag, ensure_ascii=False) for tag in article.get("tags", []))
     body = (
-        "---\\n"
-        f"title: {json.dumps(article['title'], ensure_ascii=False)}\\n"
-        f"date: {article['date']}\\n"
-        f"category: {json.dumps(article.get('category', 'General'), ensure_ascii=False)}\\n"
-        f"excerpt: {json.dumps(article['excerpt'], ensure_ascii=False)}\\n"
-        f"tags: [{tags}]\\n"
-        "status: review\\n"
-        "---\\n\\n"
-        f"{article['body_markdown']}\\n\\n"
-        "## Sources and rights notes\\n\\n"
-        f"{sources}\\n\\n"
-        "---\\n\\n"
-        "**Editorial status: REVIEW REQUIRED. Do not publish without human fact-checking and rights review.**\\n"
+        "---\n"
+        f"title: {json.dumps(article['title'], ensure_ascii=False)}\n"
+        f"date: {article['date']}\n"
+        f"category: {json.dumps(article.get('category', 'General'), ensure_ascii=False)}\n"
+        f"excerpt: {json.dumps(article['excerpt'], ensure_ascii=False)}\n"
+        f"tags: [{tags}]\n"
+        "status: review\n"
+        "---\n\n"
+        f"{article['body_markdown']}\n\n"
+        "## Sources and rights notes\n\n"
+        f"{sources}\n\n"
+        "---\n\n"
+        "**Editorial status: REVIEW REQUIRED. Do not publish without human fact-checking and rights review.**\n"
     )
     path.write_text(body, encoding="utf-8")
     return path
