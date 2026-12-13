@@ -14,8 +14,10 @@ def internet_archive():
  d=get_json("https://archive.org/advancedsearch.php",{"q":"mediatype:texts AND year:[2018 TO 2026]","fl[]":["identifier","title","year","creator"],"rows":3,"output":"json"})
  return [{"title":x.get("title"),"summary":f"Archive record ({x.get('year','date unknown')}); creator: {x.get('creator','not listed')}.","url":"https://archive.org/details/"+x.get("identifier",""),"license_note":"Check item-level rights; availability is not a reuse licence."} for x in d.get("response",{}).get("docs",[])]
 def wikidata():
- d=get_json("https://www.wikidata.org/w/api.php",{"action":"query","format":"json","generator":"random","grnnamespace":0,"grnlimit":3,"prop":"extracts","exintro":1,"explaintext":1})
- return [{"title":x.get("title"),"summary":x.get("extract","Wikimedia knowledge-base entry.")[:1400],"url":"https://www.wikidata.org/wiki/"+x.get("title",""),"license_note":"Wikidata structured data is CC0; linked media may have separate rights."} for x in d.get("query",{}).get("pages",{}).values()]
+ query='SELECT ?item ?itemLabel ?desc WHERE { ?item wdt:P31 wd:Q5; wdt:P569 ?dob. OPTIONAL { ?item schema:description ?desc FILTER(LANG(?desc)="en") } SERVICE wikibase:label { bd:serviceParam wikibase:language "en". } } ORDER BY DESC(?dob) LIMIT 3'
+ d=get_json("https://query.wikidata.org/sparql",{"query":query,"format":"json"})
+ rows=d.get("results",{}).get("bindings",[])
+ return [{"title":x.get("itemLabel",{}).get("value","Wikidata item"),"summary":x.get("desc",{}).get("value","Wikidata knowledge graph entity."),"url":x.get("item",{}).get("value","https://www.wikidata.org/"),"license_note":"Wikidata structured data is CC0; linked media may have separate rights."} for x in rows]
 def nasa():
  d=get_json("https://api.nasa.gov/planetary/apod",{"api_key":os.getenv("NASA_API_KEY","DEMO_KEY")})
  return [{"title":d.get("title"),"summary":d.get("explanation","")[:1600],"url":d.get("url","https://apod.nasa.gov/"),"license_note":"NASA media rights vary; verify credits and third-party material."}]
