@@ -1,0 +1,15 @@
+{
+  "siteName": "My Website",
+  "siteUrl": "https://www.example.com",
+  "blogPath": "/blog",
+  "description": "Articles, guides and updates from My Website.",
+  "language": "en",
+  "author": "My Website Team",
+  "logo": "",
+  "nav": [
+    { "label": "Home", "url": "/" },
+    { "label": "Blog", "url": "/blog/" }
+  ],
+  "topics": ["topic one", "topic two"],
+  "tone": "clear, helpful, practical"
+}
