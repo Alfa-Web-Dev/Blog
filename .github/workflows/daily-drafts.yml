@@ -19,22 +19,22 @@ jobs:
       - run: pip install -r requirements.txt
       - name: Generate research draft
         env:
-          AI_API_KEY: \${{ secrets.AI_API_KEY }}
-          AI_API_URL: \${{ secrets.AI_API_URL }}
-          AI_MODEL: \${{ secrets.AI_MODEL }}
-          NASA_API_KEY: \${{ secrets.NASA_API_KEY }}
-          EUROPEANA_API_KEY: \${{ secrets.EUROPEANA_API_KEY }}
-          NCBI_EMAIL: \${{ vars.NCBI_EMAIL }}
-          CROSSREF_MAILTO: \${{ vars.CROSSREF_MAILTO }}
+          AI_API_KEY: ${{ secrets.AI_API_KEY }}
+          AI_API_URL: ${{ secrets.AI_API_URL }}
+          AI_MODEL: ${{ secrets.AI_MODEL }}
+          NASA_API_KEY: ${{ secrets.NASA_API_KEY }}
+          EUROPEANA_API_KEY: ${{ secrets.EUROPEANA_API_KEY }}
+          NCBI_EMAIL: ${{ vars.NCBI_EMAIL }}
+          CROSSREF_MAILTO: ${{ vars.CROSSREF_MAILTO }}
         run: python -m engine.run
       - name: Open review pull request
         env:
-          GH_TOKEN: \${{ github.token }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           if [ -z "$(git status --porcelain content/pending)" ]; then echo "No draft generated"; exit 0; fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          BRANCH="daily-draft-\${GITHUB_RUN_ID}"
+          BRANCH="daily-draft-${GITHUB_RUN_ID}"
           git checkout -b "$BRANCH"
           git add content/pending
           git commit -m "chore: add daily blog draft for review"
