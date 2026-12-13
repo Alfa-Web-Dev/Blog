@@ -9,8 +9,16 @@
   "author": "Alfa Web Dev",
   "logo": "",
   "nav": [
-    { "label": "Blog", "url": "/blog/" }
+    {
+      "label": "Blog",
+      "url": "/blog/"
+    }
   ],
-  "topics": ["web development", "seo basics"],
-  "tone": "clear, helpful, practical"
+  "topics": [
+    "web development",
+    "seo basics"
+  ],
+  "tone": "clear, helpful, practical",
+  "autoPublish": true,
+  "postsPerDay": 1
 }

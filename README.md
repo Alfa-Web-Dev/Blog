@@ -32,15 +32,28 @@ Your post in Markdown...
 A future `date` hides the post until that day (rebuild on or after it).
 Optional fields: `author`, `updated`, `image`. Put images in `content/images/` and use `/blog/images/name.jpg`.
 
-## Auto-write drafts with Claude (optional)
+## Fully automatic daily posts
 
-```bash
-ANTHROPIC_API_KEY=your_key npm run generate -- --count 2
-```
+A GitHub Action (`.github/workflows/daily-blog.yml`) runs every day at 09:00 IST:
+Claude picks a new topic, writes the post, the pages are rebuilt, and everything is committed to
+`main`, so GitHub Pages updates by itself. You do nothing after the one-time setup.
 
-Drafts go to `content/drafts/`. Read each one, fix every `[VERIFY: ...]` note, add your own
-experience, then move it to `content/posts/` and run `npm run build`.
-Do not publish AI text without reviewing it: Google rewards accurate, helpful, original content.
+One-time setup:
+1. Get an API key from the Anthropic Console (API usage is billed by Anthropic).
+2. GitHub repo > Settings > Secrets and variables > Actions > New repository secret:
+   name `ANTHROPIC_API_KEY`, value = your key.
+3. Actions tab > "Daily blog post" > Run workflow (to test it once). After that it runs daily.
+
+Controls in `blog.config.json`: `autoPublish` (set `false` to pause), `postsPerDay`, `topics`
+(themes Claude should write about), `tone`.
+
+Safety checks before a post goes live: valid title/description, at least 600 words, no leftover
+[VERIFY] notes, no duplicate title. The prompt tells Claude to avoid statistics, dates, prices
+and made-up claims. Nobody reviews these posts, so check the blog now and then. Google can
+rank low-value mass-produced content badly, so keep `topics` specific and pause if quality drops.
+
+To review posts yourself instead, run `npm run generate` (without `--publish`): drafts go to
+`content/drafts/`; move good ones to `content/posts/` and run `npm run build`.
 
 ## What each page includes for SEO
 
