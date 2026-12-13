@@ -1,15 +1,16 @@
 {
-  "siteName": "My Website",
-  "siteUrl": "https://www.example.com",
+  "siteName": "Alfa Web Dev",
+  "siteUrl": "https://alfa-web-dev.github.io",
+  "basePath": "/Blog",
   "blogPath": "/blog",
-  "description": "Articles, guides and updates from My Website.",
+  "rootRedirect": true,
+  "description": "Articles, guides and updates from Alfa Web Dev.",
   "language": "en",
-  "author": "My Website Team",
+  "author": "Alfa Web Dev",
   "logo": "",
   "nav": [
-    { "label": "Home", "url": "/" },
     { "label": "Blog", "url": "/blog/" }
   ],
-  "topics": ["topic one", "topic two"],
+  "topics": ["web development", "seo basics"],
   "tone": "clear, helpful, practical"
 }

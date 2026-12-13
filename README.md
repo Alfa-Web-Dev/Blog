@@ -57,3 +57,11 @@ BreadcrumbList), related-post links, `sitemap.xml`, `rss.xml`.
 ## Change the look
 
 Put your own CSS in `content/style.css` (it replaces the default) and rebuild.
+
+## GitHub Pages (this repo)
+
+This repo is set up to show the blog directly on GitHub Pages:
+`https://alfa-web-dev.github.io/Blog/` opens the blog (root `index.html` redirects to `/Blog/blog/`).
+In `blog.config.json`, `basePath` is the folder the site lives in (`/Blog` on a GitHub project site;
+use `""` on a normal website) and `rootRedirect` creates that root `index.html`.
+After changing posts or config, run `npm run build` and commit the generated files.

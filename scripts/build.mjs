@@ -6,7 +6,10 @@ import path from "node:path";
 const root = process.cwd();
 const cfg = JSON.parse(fs.readFileSync(path.join(root, "blog.config.json"), "utf8"));
 const siteUrl = cfg.siteUrl.replace(/\/+$/, "");
-const bp = cfg.blogPath.replace(/^\/+|\/+$/g, "") ? "/" + cfg.blogPath.replace(/^\/+|\/+$/g, "") : "";
+const trimSlashes = (v) => String(v || "").replace(/^\/+|\/+$/g, "");
+// basePath: use when the whole site lives in a sub-folder (e.g. GitHub Pages project site: "/Blog")
+const base = trimSlashes(cfg.basePath) ? "/" + trimSlashes(cfg.basePath) : "";
+const bp = base + (trimSlashes(cfg.blogPath) ? "/" + trimSlashes(cfg.blogPath) : "");
 const lang = cfg.language || "en";
 const outDir = path.join(root, "blog");
 
@@ -35,7 +38,7 @@ function inline(text) {
     codes.push(c);
     return `\u0000${codes.length - 1}\u0000`;
   });
-  const safe = (u) => (/^\s*javascript:/i.test(u) ? "#" : u);
+  const safe = (u) => (/^\s*javascript:/i.test(u) ? "#" : /^\/(?!\/)/.test(u) && !u.startsWith(base + "/") ? base + u : u);
   t = t
     .replace(/!\[([^\]]*)\]\(([^)\s]+)\)/g, (_, a, u) => `<img src="${safe(u)}" alt="${a}" loading="lazy">`)
     .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_, a, u) => `<a href="${safe(u)}">${a}</a>`)
@@ -127,7 +130,7 @@ const posts = fs.existsSync(postsDir)
 // ---------- templates ----------
 const abs = (p) => `${siteUrl}${p}`;
 const blogHome = `${bp}/`;
-const nav = (cfg.nav || []).map((n) => `<a href="${esc(n.url)}">${esc(n.label)}</a>`).join("");
+const nav = (cfg.nav || []).map((n) => `<a href="${esc(/^\/(?!\/)/.test(n.url) ? base + n.url : n.url)}">${esc(n.label)}</a>`).join("");
 
 function page({ title, description, path: p, body, ld, type = "website", image }) {
   const url = abs(p);
@@ -150,7 +153,7 @@ ${image ? `<meta property="og:image" content="${esc(image)}">\n` : ""}<meta name
 <link rel="stylesheet" href="${bp}/style.css">
 </head>
 <body>
-<header class="site-header"><a class="brand" href="/">${esc(cfg.siteName)}</a><nav>${nav}</nav></header>
+<header class="site-header"><a class="brand" href="${base}/">${esc(cfg.siteName)}</a><nav>${nav}</nav></header>
 <main>
 ${body}
 </main>
@@ -190,7 +193,7 @@ write(
     path: blogHome,
     ld: [
       { "@context": "https://schema.org", "@type": "Blog", name: `${cfg.siteName} Blog`, description: cfg.description, url: abs(blogHome), inLanguage: lang, publisher },
-      crumbs([["Home", abs("/")], ["Blog", abs(blogHome)]]),
+      crumbs([["Home", abs(base + "/")], ["Blog", abs(blogHome)]]),
     ],
     body: `<h1>${esc(cfg.siteName)} Blog</h1>
 <p class="lead">${esc(cfg.description)}</p>
@@ -236,9 +239,9 @@ for (const p of posts) {
           author: { "@type": "Person", name: p.author },
           publisher,
         },
-        crumbs([["Home", abs("/")], ["Blog", abs(blogHome)], [p.title, abs(url)]]),
+        crumbs([["Home", abs(base + "/")], ["Blog", abs(blogHome)], [p.title, abs(url)]]),
       ],
-      body: `<nav class="crumbs" aria-label="Breadcrumb"><a href="/">Home</a> › <a href="${blogHome}">Blog</a></nav>
+      body: `<nav class="crumbs" aria-label="Breadcrumb"><a href="${base}/">Home</a> › <a href="${blogHome}">Blog</a></nav>
 <article>
 <h1>${esc(p.title)}</h1>
 <p class="meta">By ${esc(p.author)} · <time datetime="${p.date}">${p.date}</time>${p.updated !== p.date ? ` · Updated <time datetime="${p.updated}">${p.updated}</time>` : ""}</p>
@@ -311,5 +314,14 @@ blockquote{margin:1em 0;padding-left:1em;border-left:4px solid #ddd;color:#555}
 // images: anything in content/images is copied to blog/images
 const imgs = path.join(root, "content", "images");
 if (fs.existsSync(imgs)) fs.cpSync(imgs, path.join(outDir, "images"), { recursive: true });
+
+// optional: root index.html that sends visitors to the blog (useful for GitHub Pages)
+if (cfg.rootRedirect) {
+  fs.writeFileSync(
+    path.join(root, "index.html"),
+    `<!doctype html>\n<html lang="${esc(lang)}"><head><meta charset="utf-8"><title>${esc(cfg.siteName)} Blog</title>\n<meta http-equiv="refresh" content="0; url=${esc(blogHome)}">\n<link rel="canonical" href="${esc(abs(blogHome))}"></head>\n<body><p><a href="${esc(blogHome)}">Open the ${esc(cfg.siteName)} blog</a></p></body></html>\n`,
+  );
+  fs.writeFileSync(path.join(root, ".nojekyll"), "");
+}
 
 console.log(`Built ${posts.length} post(s) into ./blog  (live at ${abs(blogHome)})`);
