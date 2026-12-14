@@ -2,9 +2,10 @@
   "name": "blog",
   "version": "1.0.0",
   "private": true,
-  "description": "Plain HTML blog pages that plug into any website as /blog",
+  "description": "Auto-updating news-card blog from free RSS feeds",
   "scripts": {
+    "fetch": "node scripts/fetch.mjs",
     "build": "node scripts/build.mjs",
-    "generate": "node scripts/generate.mjs"
+    "update": "node scripts/fetch.mjs && node scripts/build.mjs"
   }
 }

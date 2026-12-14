@@ -1,27 +1,31 @@
-// Builds plain HTML blog pages from content/posts/*.md into ./blog/
+// Builds the blog (card feed + category pages + optional Markdown articles) into ./blog/
 // No dependencies. Usage: node scripts/build.mjs   (or: npm run build)
 import fs from "node:fs";
 import path from "node:path";
 
 const root = process.cwd();
-const cfg = JSON.parse(fs.readFileSync(path.join(root, "blog.config.json"), "utf8"));
+const cfg = JSON.parse(fs.readFileSync(process.env.BLOG_CONFIG || path.join(root, "blog.config.json"), "utf8"));
 const siteUrl = cfg.siteUrl.replace(/\/+$/, "");
 const trimSlashes = (v) => String(v || "").replace(/^\/+|\/+$/g, "");
 // basePath: use when the whole site lives in a sub-folder (e.g. GitHub Pages project site: "/Blog")
 const base = trimSlashes(cfg.basePath) ? "/" + trimSlashes(cfg.basePath) : "";
 const bp = base + (trimSlashes(cfg.blogPath) ? "/" + trimSlashes(cfg.blogPath) : "");
 const lang = cfg.language || "en";
+const pageSize = cfg.pageSize || 20;
 const outDir = path.join(root, "blog");
+const today = new Date().toISOString().slice(0, 10);
 
 const esc = (s) =>
   String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-const slugify = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+const slugify = (s) => String(s).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+const abs = (p) => `${siteUrl}${p}`;
+const rootRel = (u) => /^\/(?!\/)/.test(u);
 
-// ---------- front matter ----------
-function parseFront(raw) {
-  raw = raw.replace(/\r\n/g, "\n");
-  const m = raw.match(/^---\n([\s\S]*?)\n---\n?([\s\S]*)$/);
-  if (!m) return { data: {}, body: raw };
+// ---------- front matter + tiny markdown (for optional hand-written articles) ----------
+function parseFront(src) {
+  src = src.replace(/\r\n/g, "\n");
+  const m = src.match(/^---\n([\s\S]*?)\n---\n?([\s\S]*)$/);
+  if (!m) return { data: {}, body: src };
   const data = {};
   for (const line of m[1].split("\n")) {
     const i = line.indexOf(":");
@@ -31,14 +35,13 @@ function parseFront(raw) {
   return { data, body: m[2] };
 }
 
-// ---------- tiny markdown ----------
 function inline(text) {
   const codes = [];
   let t = esc(text).replace(/`([^`]+)`/g, (_, c) => {
     codes.push(c);
     return `\u0000${codes.length - 1}\u0000`;
   });
-  const safe = (u) => (/^\s*javascript:/i.test(u) ? "#" : /^\/(?!\/)/.test(u) && !u.startsWith(base + "/") ? base + u : u);
+  const safe = (u) => (/^\s*javascript:/i.test(u) ? "#" : rootRel(u) && !u.startsWith(base + "/") ? base + u : u);
   t = t
     .replace(/!\[([^\]]*)\]\(([^)\s]+)\)/g, (_, a, u) => `<img src="${safe(u)}" alt="${a}" loading="lazy">`)
     .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_, a, u) => `<a href="${safe(u)}">${a}</a>`)
@@ -65,8 +68,7 @@ function markdown(src) {
     }
     const h = line.match(/^(#{1,6})\s+(.*)$/);
     if (h) {
-      const n = h[1].length;
-      out.push(`<h${n} id="${slugify(h[2])}">${inline(h[2])}</h${n}>`);
+      out.push(`<h${h[1].length} id="${slugify(h[2])}">${inline(h[2])}</h${h[1].length}>`);
       i++;
       continue;
     }
@@ -93,33 +95,43 @@ function markdown(src) {
   return out.join("\n");
 }
 
-// ---------- load posts ----------
+// ---------- load content ----------
+// 1) Stories collected by scripts/fetch.mjs (the growing database)
+const dbFile = process.env.ITEMS_FILE || path.join(root, "data", "items.json");
+const feedItems = (fs.existsSync(dbFile) ? JSON.parse(fs.readFileSync(dbFile, "utf8")) : []).map((i) => ({
+  id: i.id,
+  title: i.title,
+  summary: i.summary || "",
+  link: i.link,
+  image: i.image || "",
+  source: i.source,
+  category: i.category || "News",
+  published: i.published,
+  internal: false,
+}));
+
+// 2) Optional hand-written Markdown articles in content/posts/
 const postsDir = path.join(root, "content", "posts");
-const today = new Date().toISOString().slice(0, 10);
 const posts = fs.existsSync(postsDir)
   ? fs
       .readdirSync(postsDir)
       .filter((f) => f.endsWith(".md"))
       .map((f) => {
         const { data, body } = parseFront(fs.readFileSync(path.join(postsDir, f), "utf8"));
-        const slug = slugify(f.replace(/\.md$/, ""));
         if (!data.title || !data.description || !data.date) {
           console.warn(`skipped ${f}: needs title, description and date in front matter`);
           return null;
         }
-        if (data.date > today) {
-          console.log(`scheduled ${f}: hidden until ${data.date}`);
-          return null;
-        }
+        if (data.date > today) return null; // scheduled for later
         return {
-          slug,
+          slug: slugify(f.replace(/\.md$/, "")),
           title: data.title,
           description: data.description,
           date: data.date,
           updated: data.updated || data.date,
           author: data.author || cfg.author || cfg.siteName,
+          category: data.category || "Articles",
           image: data.image || "",
-          tags: (data.tags || "").replace(/[\[\]"']/g, "").split(",").map((t) => t.trim()).filter(Boolean),
           html: markdown(body),
         };
       })
@@ -127,12 +139,55 @@ const posts = fs.existsSync(postsDir)
       .sort((a, b) => b.date.localeCompare(a.date))
   : [];
 
-// ---------- templates ----------
-const abs = (p) => `${siteUrl}${p}`;
-const blogHome = `${bp}/`;
-const nav = (cfg.nav || []).map((n) => `<a href="${esc(/^\/(?!\/)/.test(n.url) ? base + n.url : n.url)}">${esc(n.label)}</a>`).join("");
+const postItems = posts.map((p) => ({
+  id: "post-" + p.slug,
+  title: p.title,
+  summary: p.description,
+  link: `${bp}/${p.slug}/`,
+  image: p.image,
+  source: cfg.siteName,
+  category: p.category,
+  published: `${p.date}T00:00:00.000Z`,
+  internal: true,
+}));
 
-function page({ title, description, path: p, body, ld, type = "website", image }) {
+const items = [...feedItems, ...postItems].sort((a, b) => b.published.localeCompare(a.published));
+const categories = [...new Set(items.map((i) => i.category))]
+  .map((c) => ({ name: c, slug: slugify(c), count: items.filter((i) => i.category === c).length }))
+  .sort((a, b) => b.count - a.count);
+
+// ---------- HTML ----------
+const nav = (cfg.nav || [])
+  .map((n) => `<a href="${esc(rootRel(n.url) ? base + n.url : n.url)}">${esc(n.label)}</a>`)
+  .join("");
+const fmtDate = (iso) =>
+  new Date(iso).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+const hueOf = (s) => [...String(s)].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 360, 7);
+
+const HEART = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7.5-4.6-9.5-9.2C1.2 8.6 3 5 6.4 5c2 0 3.7 1.1 4.6 2.7h2C13.900 6.100 15.600 5 17.600 5 21 5 22.800 8.600 21.500 11.800 19.500 16.400 12 21 12 21z"/></svg>`;
+
+function card(it) {
+  const ext = !it.internal;
+  const target = ext ? ' target="_blank" rel="noopener nofollow"' : "";
+  const hue = hueOf(it.category);
+  const media = it.image
+    ? `<img src="${esc(it.image)}" alt="" loading="lazy" referrerpolicy="no-referrer">`
+    : `<div class="ph" style="background:linear-gradient(135deg,hsl(${hue} 65% 48%),hsl(${(hue + 55) % 360} 65% 28%))"></div>`;
+  return `<article class="card" data-id="${esc(it.id)}">
+<div class="media"><a class="imglink" href="${esc(it.link)}"${target} aria-label="${esc(it.title)}">${media}</a>
+<span class="src"><i>${esc((it.source || "?").trim().charAt(0).toUpperCase())}</i>${esc(it.source)}</span>
+<a class="pill" href="${bp}/category/${slugify(it.category)}/">${esc(it.category)} »</a>
+${ext && it.image ? `<span class="credit">© ${esc(it.source)}</span>` : ""}</div>
+<h2><a href="${esc(it.link)}"${target}>${esc(it.title)}</a></h2>
+${it.summary ? `<p class="snip">${esc(it.summary)}</p>` : ""}
+<p class="meta"><time datetime="${it.published}">${fmtDate(it.published)}</time></p>
+<div class="actions"><a class="btn" href="${esc(it.link)}"${target}>Read More</a><button class="fav" type="button" aria-label="Save">${HEART}</button></div>
+</article>`;
+}
+
+const favScript = `<script>(function(){try{var K="blog-favs",f=JSON.parse(localStorage.getItem(K)||"[]");document.querySelectorAll(".fav").forEach(function(b){var id=b.closest(".card").getAttribute("data-id");if(f.indexOf(id)>-1)b.classList.add("on");b.addEventListener("click",function(){var i=f.indexOf(id);if(i>-1){f.splice(i,1);b.classList.remove("on")}else{f.push(id);b.classList.add("on")}try{localStorage.setItem(K,JSON.stringify(f))}catch(e){}})})}catch(e){}})();</script>`;
+
+function page({ title, description, path: p, body, ld, type = "website", image, chips = "", head = "", scripts = "" }) {
   const url = abs(p);
   return `<!doctype html>
 <html lang="${esc(lang)}">
@@ -142,7 +197,7 @@ function page({ title, description, path: p, body, ld, type = "website", image }
 <title>${esc(title)}</title>
 <meta name="description" content="${esc(description)}">
 <link rel="canonical" href="${esc(url)}">
-<link rel="alternate" type="application/rss+xml" title="${esc(cfg.siteName)} Blog" href="${esc(abs(bp + "/rss.xml"))}">
+${head}<link rel="alternate" type="application/rss+xml" title="${esc(cfg.siteName)} Blog" href="${esc(abs(bp + "/rss.xml"))}">
 <meta property="og:type" content="${type}">
 <meta property="og:title" content="${esc(title)}">
 <meta property="og:description" content="${esc(description)}">
@@ -153,27 +208,23 @@ ${image ? `<meta property="og:image" content="${esc(image)}">\n` : ""}<meta name
 <link rel="stylesheet" href="${bp}/style.css">
 </head>
 <body>
-<header class="site-header"><a class="brand" href="${base}/">${esc(cfg.siteName)}</a><nav>${nav}</nav></header>
+<header class="top"><div class="top-in"><a class="brand" href="${bp}/">${esc(cfg.siteName)}</a><nav>${nav}</nav></div>${chips}</header>
 <main>
 ${body}
 </main>
-<footer class="site-footer">&copy; ${new Date().getFullYear()} ${esc(cfg.siteName)}</footer>
+<footer class="site-footer">&copy; ${new Date().getFullYear()} ${esc(cfg.siteName)}. Headlines link to the original publishers.</footer>
+${scripts}
 </body>
 </html>
 `;
 }
 
-const crumbs = (items) => ({
+const crumbs = (list) => ({
   "@context": "https://schema.org",
   "@type": "BreadcrumbList",
-  itemListElement: items.map((it, i) => ({ "@type": "ListItem", position: i + 1, name: it[0], item: it[1] })),
+  itemListElement: list.map((it, i) => ({ "@type": "ListItem", position: i + 1, name: it[0], item: it[1] })),
 });
-const publisher = {
-  "@type": "Organization",
-  name: cfg.siteName,
-  url: siteUrl,
-  ...(cfg.logo ? { logo: { "@type": "ImageObject", url: cfg.logo } } : {}),
-};
+const publisher = { "@type": "Organization", name: cfg.siteName, url: siteUrl, ...(cfg.logo ? { logo: { "@type": "ImageObject", url: cfg.logo } } : {}) };
 
 // ---------- write output ----------
 fs.rmSync(outDir, { recursive: true, force: true });
@@ -184,37 +235,66 @@ const write = (rel, content) => {
   fs.writeFileSync(f, content);
 };
 
-// index
-write(
-  "index.html",
-  page({
-    title: `Blog | ${cfg.siteName}`,
-    description: cfg.description,
-    path: blogHome,
-    ld: [
-      { "@context": "https://schema.org", "@type": "Blog", name: `${cfg.siteName} Blog`, description: cfg.description, url: abs(blogHome), inLanguage: lang, publisher },
-      crumbs([["Home", abs(base + "/")], ["Blog", abs(blogHome)]]),
-    ],
-    body: `<h1>${esc(cfg.siteName)} Blog</h1>
-<p class="lead">${esc(cfg.description)}</p>
-${posts.length ? "" : "<p>No posts yet.</p>"}
-${posts
-  .map(
-    (p) => `<article class="card"><h2><a href="${bp}/${p.slug}/">${esc(p.title)}</a></h2><p class="meta"><time datetime="${p.date}">${p.date}</time></p><p>${esc(p.description)}</p></article>`,
-  )
-  .join("\n")}`,
-  }),
-);
+const chipsFor = (active) =>
+  `<div class="chips"><a class="chip${active === "" ? " on" : ""}" href="${bp}/">All</a>${categories
+    .map((c) => `<a class="chip${active === c.slug ? " on" : ""}" href="${bp}/category/${c.slug}/">${esc(c.name)}</a>`)
+    .join("")}</div>`;
 
-// posts
+// A paginated list of cards: <dir>/index.html, <dir>/page/2/index.html, ...
+function listing({ dir, heading, description, list, active }) {
+  const pages = Math.max(1, Math.ceil(list.length / pageSize));
+  const url = (n) => `${bp}${dir}/${n === 1 ? "" : `page/${n}/`}`.replace(/\/{2,}/g, "/");
+  for (let n = 1; n <= pages; n++) {
+    const slice = list.slice((n - 1) * pageSize, n * pageSize);
+    const rel = url(n).slice(bp.length).replace(/^\//, "");
+    const head =
+      (n > 1 ? `<link rel="prev" href="${esc(abs(url(n - 1)))}">\n` : "") +
+      (n < pages ? `<link rel="next" href="${esc(abs(url(n + 1)))}">\n` : "");
+    const pager =
+      pages > 1
+        ? `<nav class="pager" aria-label="Pages">${n > 1 ? `<a href="${url(n - 1)}">‹ Newer</a>` : "<span></span>"}<span class="pg">Page ${n} of ${pages}</span>${n < pages ? `<a href="${url(n + 1)}">Older ›</a>` : "<span></span>"}</nav>`
+        : "";
+    write(
+      rel + "index.html",
+      page({
+        title: `${heading}${n > 1 ? ` - Page ${n}` : ""} | ${cfg.siteName}`,
+        description,
+        path: url(n),
+        head,
+        chips: chipsFor(active),
+        scripts: favScript,
+        ld: [
+          { "@context": "https://schema.org", "@type": dir ? "CollectionPage" : "Blog", name: heading, description, url: abs(url(n)), inLanguage: lang, publisher },
+          crumbs([["Home", abs(base + "/")], ["Blog", abs(`${bp}/`)], ...(dir ? [[heading, abs(url(1))]] : [])]),
+        ],
+        body: `<h1 class="visually-hidden">${esc(heading)}</h1>
+${slice.length ? slice.map(card).join("\n") : `<p class="empty">No stories yet. The first update runs automatically soon.</p>`}
+${pager}`,
+      }),
+    );
+  }
+  return url(1);
+}
+
+const listUrls = [];
+listUrls.push(
+  listing({ dir: "", heading: `${cfg.siteName} Blog`, description: cfg.description, list: items, active: "" }),
+);
+for (const c of categories) {
+  listUrls.push(
+    listing({
+      dir: `/category/${c.slug}`,
+      heading: `${c.name} news`,
+      description: `Latest ${c.name} stories and updates from ${cfg.siteName}.`,
+      list: items.filter((i) => i.category === c.name),
+      active: c.slug,
+    }),
+  );
+}
+
+// article pages (Markdown posts)
 for (const p of posts) {
   const url = `${bp}/${p.slug}/`;
-  const related = posts
-    .filter((o) => o.slug !== p.slug)
-    .map((o) => ({ o, s: o.tags.filter((t) => p.tags.includes(t)).length }))
-    .sort((a, b) => b.s - a.s)
-    .slice(0, 3)
-    .map((x) => x.o);
   write(
     `${p.slug}/index.html`,
     page({
@@ -223,6 +303,7 @@ for (const p of posts) {
       path: url,
       type: "article",
       image: p.image,
+      chips: chipsFor(slugify(p.category)),
       ld: [
         {
           "@context": "https://schema.org",
@@ -235,79 +316,106 @@ for (const p of posts) {
           url: abs(url),
           inLanguage: lang,
           ...(p.image ? { image: [p.image] } : {}),
-          keywords: p.tags.join(", "),
           author: { "@type": "Person", name: p.author },
           publisher,
         },
-        crumbs([["Home", abs(base + "/")], ["Blog", abs(blogHome)], [p.title, abs(url)]]),
+        crumbs([["Home", abs(base + "/")], ["Blog", abs(`${bp}/`)], [p.title, abs(url)]]),
       ],
-      body: `<nav class="crumbs" aria-label="Breadcrumb"><a href="${base}/">Home</a> › <a href="${blogHome}">Blog</a></nav>
-<article>
+      body: `<article class="article">
+<nav class="crumbs" aria-label="Breadcrumb"><a href="${base}/">Home</a> › <a href="${bp}/">Blog</a></nav>
 <h1>${esc(p.title)}</h1>
-<p class="meta">By ${esc(p.author)} · <time datetime="${p.date}">${p.date}</time>${p.updated !== p.date ? ` · Updated <time datetime="${p.updated}">${p.updated}</time>` : ""}</p>
+<p class="meta">By ${esc(p.author)} · <time datetime="${p.date}">${fmtDate(p.date)}</time></p>
 ${p.html}
-</article>
-${related.length ? `<aside class="related"><h2>Related posts</h2><ul>${related.map((r) => `<li><a href="${bp}/${r.slug}/">${esc(r.title)}</a></li>`).join("")}</ul></aside>` : ""}`,
+</article>`,
     }),
   );
 }
 
-// sitemap
+// sitemap (listing pages + articles; external stories are not our pages)
 const latest = posts[0]?.updated || today;
 write(
   "sitemap.xml",
   `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-<url><loc>${esc(abs(blogHome))}</loc><lastmod>${latest}</lastmod></url>
-${posts.map((p) => `<url><loc>${esc(abs(`${bp}/${p.slug}/`))}</loc><lastmod>${p.updated}</lastmod></url>`).join("\n")}
+${listUrls.map((u) => `<url><loc>${esc(abs(u))}</loc><lastmod>${today}</lastmod></url>`).join("\n")}
+${posts.map((p) => `<url><loc>${esc(abs(`${bp}/${p.slug}/`))}</loc><lastmod>${p.updated || latest}</lastmod></url>`).join("\n")}
 </urlset>
 `,
 );
 
-// rss
+// rss: latest stories (links go to the original publishers, posts go to our pages)
 write(
   "rss.xml",
   `<?xml version="1.0" encoding="UTF-8"?>
 <rss version="2.0"><channel>
 <title>${esc(cfg.siteName)} Blog</title>
-<link>${esc(abs(blogHome))}</link>
+<link>${esc(abs(`${bp}/`))}</link>
 <description>${esc(cfg.description)}</description>
 <language>${esc(lang)}</language>
-${posts
-  .slice(0, 30)
-  .map(
-    (p) => `<item><title>${esc(p.title)}</title><link>${esc(abs(`${bp}/${p.slug}/`))}</link><guid isPermaLink="true">${esc(abs(`${bp}/${p.slug}/`))}</guid><pubDate>${new Date(p.date).toUTCString()}</pubDate><description>${esc(p.description)}</description></item>`,
-  )
+${items
+  .slice(0, 40)
+  .map((i) => {
+    const link = i.internal ? abs(i.link) : i.link;
+    return `<item><title>${esc(i.title)}</title><link>${esc(link)}</link><guid isPermaLink="true">${esc(link)}</guid><pubDate>${new Date(i.published).toUTCString()}</pubDate><description>${esc(i.summary)}</description></item>`;
+  })
   .join("\n")}
 </channel></rss>
 `,
 );
 
-// latest-posts widget for other pages of the website
+// latest.js: drop-in "latest" links for other pages of a website
 write(
   "latest.js",
   `(function(){var el=document.getElementById("latest-posts");if(!el)return;var items=${JSON.stringify(
-    posts.slice(0, 5).map((p) => ({ t: p.title, u: `${bp}/${p.slug}/` })),
-  )};var ul=document.createElement("ul");items.forEach(function(i){var li=document.createElement("li"),a=document.createElement("a");a.href=i.u;a.textContent=i.t;li.appendChild(a);ul.appendChild(li);});el.appendChild(ul);})();\n`,
+    items.slice(0, 5).map((i) => ({ t: i.title, u: i.link, x: !i.internal })),
+  )};var ul=document.createElement("ul");items.forEach(function(i){var li=document.createElement("li"),a=document.createElement("a");a.href=i.u;a.textContent=i.t;if(i.x){a.target="_blank";a.rel="noopener nofollow"}li.appendChild(a);ul.appendChild(li);});el.appendChild(ul);var m=document.createElement("a");m.href=${JSON.stringify(`${bp}/`)};m.textContent="More stories";el.appendChild(m);})();\n`,
 );
 
-// styles (edit blog/style.css after build, or content/style.css to override the default)
+// styles (replace by creating content/style.css)
 const customCss = path.join(root, "content", "style.css");
 write(
   "style.css",
   fs.existsSync(customCss)
     ? fs.readFileSync(customCss, "utf8")
-    : `*{box-sizing:border-box}body{margin:0;font:17px/1.7 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:#1a1a1a;background:#fff}
-.site-header,.site-footer{max-width:760px;margin:0 auto;padding:16px}
-.site-header{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #eee}
-.site-header nav a{margin-left:16px}.brand{font-weight:700;text-decoration:none;color:inherit}
-main{max-width:760px;margin:0 auto;padding:16px}
-a{color:#0b5fff}h1{line-height:1.25}h2,h3{margin-top:1.6em}
-img{max-width:100%;height:auto}pre{background:#f5f5f5;padding:12px;overflow:auto;border-radius:6px}
-code{background:#f5f5f5;padding:2px 4px;border-radius:4px}pre code{padding:0;background:none}
-blockquote{margin:1em 0;padding-left:1em;border-left:4px solid #ddd;color:#555}
-.meta,.crumbs,.site-footer{color:#666;font-size:.9em}.lead{font-size:1.1em;color:#444}
-.card{padding:16px 0;border-bottom:1px solid #eee}.card h2{margin:0 0 4px}.card h2 a{text-decoration:none}
+    : `*{box-sizing:border-box}
+body{margin:0;background:#f0f0f0;color:#111;font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-text-size-adjust:100%}
+a{color:inherit;text-decoration:none}
+.visually-hidden{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.top{position:sticky;top:0;z-index:10;background:#fff;border-bottom:1px solid #e6e6e6}
+.top-in{max-width:560px;margin:0 auto;padding:12px 16px;display:flex;justify-content:space-between;align-items:center}
+.brand{font-weight:800;font-size:19px}.top nav a{margin-left:14px;font-weight:600;font-size:14px}
+.chips{max-width:560px;margin:0 auto;display:flex;gap:8px;overflow-x:auto;padding:0 16px 12px;scrollbar-width:none}
+.chips::-webkit-scrollbar{display:none}
+.chip{flex:none;padding:8px 15px;border-radius:999px;background:#ececec;font-weight:600;font-size:14px}
+.chip.on{background:#000;color:#fff}
+main{max-width:560px;margin:0 auto;padding:16px}
+.card{background:#fff;border-radius:36px;padding:12px 12px 20px;margin:0 0 24px}
+.media{position:relative;border-radius:28px;overflow:hidden;aspect-ratio:5/4;background:#ddd}
+.imglink{display:block;width:100%;height:100%}
+.media img,.ph{width:100%;height:100%;object-fit:cover;display:block}
+.media:after{content:"";position:absolute;inset:0;background:linear-gradient(to bottom,rgba(0,0,0,.45),transparent 38%,transparent 62%,rgba(0,0,0,.4));pointer-events:none}
+.src{position:absolute;top:14px;left:14px;right:14px;z-index:2;display:flex;align-items:center;gap:8px;color:#fff;font-weight:600;text-shadow:0 1px 3px rgba(0,0,0,.6);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none}
+.src i{flex:none;width:28px;height:28px;border-radius:50%;background:#fff;color:#d11;display:grid;place-items:center;font-style:normal;font-weight:800;font-size:14px;text-shadow:none}
+.pill{position:absolute;left:14px;bottom:14px;z-index:2;max-width:70%;background:rgba(55,55,55,.7);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);color:#fff;border-radius:999px;padding:10px 16px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.credit{position:absolute;right:14px;bottom:16px;z-index:2;color:rgba(255,255,255,.85);font-size:13px;pointer-events:none}
+.card h2{font-size:24px;line-height:1.25;margin:16px 8px 8px;font-weight:800}
+.snip{margin:0 8px 6px;color:#555;font-size:15px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.meta{margin:0 8px 14px;color:#888;font-size:13px}
+.actions{display:flex;justify-content:space-between;align-items:center;margin:6px 8px 0}
+.btn{background:#000;color:#fff;font-weight:700;font-size:18px;padding:14px 28px;border-radius:999px}
+.fav{width:48px;height:48px;border-radius:50%;border:0;background:#eee;display:grid;place-items:center;cursor:pointer;padding:0}
+.fav svg{width:26px;height:26px;fill:none;stroke:#777;stroke-width:1.8}
+.fav.on svg{fill:#e0245e;stroke:#e0245e}
+.pager{display:flex;justify-content:space-between;align-items:center;margin:8px 0 32px}
+.pager a{background:#000;color:#fff;border-radius:999px;padding:12px 22px;font-weight:700}.pg{color:#777;font-size:14px}
+.empty{text-align:center;color:#777;padding:48px 0}
+.article{background:#fff;border-radius:28px;padding:22px 20px}
+.article h1{line-height:1.25;margin:.4em 0}.article h2,.article h3{margin-top:1.5em}
+.article a{color:#0b5fff;text-decoration:underline}.article img{max-width:100%;height:auto;border-radius:12px}
+.article pre{background:#f5f5f5;padding:12px;overflow:auto;border-radius:8px}.article code{background:#f5f5f5;padding:2px 4px;border-radius:4px}
+.article blockquote{margin:1em 0;padding-left:1em;border-left:4px solid #ddd;color:#555}
+.crumbs{color:#777;font-size:14px}
+.site-footer{max-width:560px;margin:0 auto;padding:8px 16px 32px;color:#888;font-size:13px;text-align:center}
 `,
 );
 
@@ -319,9 +427,9 @@ if (fs.existsSync(imgs)) fs.cpSync(imgs, path.join(outDir, "images"), { recursiv
 if (cfg.rootRedirect) {
   fs.writeFileSync(
     path.join(root, "index.html"),
-    `<!doctype html>\n<html lang="${esc(lang)}"><head><meta charset="utf-8"><title>${esc(cfg.siteName)} Blog</title>\n<meta http-equiv="refresh" content="0; url=${esc(blogHome)}">\n<link rel="canonical" href="${esc(abs(blogHome))}"></head>\n<body><p><a href="${esc(blogHome)}">Open the ${esc(cfg.siteName)} blog</a></p></body></html>\n`,
+    `<!doctype html>\n<html lang="${esc(lang)}"><head><meta charset="utf-8"><title>${esc(cfg.siteName)} Blog</title>\n<meta http-equiv="refresh" content="0; url=${esc(bp)}/">\n<link rel="canonical" href="${esc(abs(`${bp}/`))}"></head>\n<body><p><a href="${esc(bp)}/">Open the ${esc(cfg.siteName)} blog</a></p></body></html>\n`,
   );
   fs.writeFileSync(path.join(root, ".nojekyll"), "");
 }
 
-console.log(`Built ${posts.length} post(s) into ./blog  (live at ${abs(blogHome)})`);
+console.log(`Built ${items.length} card(s) (${feedItems.length} stories, ${posts.length} articles), ${categories.length} categories (live at ${abs(`${bp}/`)})`);

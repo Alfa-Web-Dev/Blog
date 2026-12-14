@@ -2,7 +2,7 @@
 <rss version="2.0"><channel>
 <title>Alfa Web Dev Blog</title>
 <link>https://alfa-web-dev.github.io/Blog/blog/</link>
-<description>Articles, guides and updates from Alfa Web Dev.</description>
+<description>Daily news and updates, collected automatically from trusted free sources.</description>
 <language>en</language>
-<item><title>Welcome to our blog</title><link>https://alfa-web-dev.github.io/Blog/blog/welcome-to-our-blog/</link><guid isPermaLink="true">https://alfa-web-dev.github.io/Blog/blog/welcome-to-our-blog/</guid><pubDate>Sun, 13 Dec 2026 00:00:00 GMT</pubDate><description>What you can expect from this blog: practical guides, updates and tips.</description></item>
+
 </channel></rss>
