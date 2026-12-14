@@ -7,6 +7,7 @@ on:
 
 permissions:
   contents: write
+  pages: write
 
 concurrency:
   group: update-blog
@@ -39,3 +40,9 @@ jobs:
             git pull --rebase -q || true
             git push
           fi
+      # Commits pushed with the built-in token do not start a Pages build by themselves.
+      - name: Ask GitHub Pages to publish the new version
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api --method POST "repos/${{ github.repository }}/pages/builds"
