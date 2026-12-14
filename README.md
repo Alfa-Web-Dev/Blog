@@ -1,66 +1,69 @@
 # Auto-updating blog (free sources, no paid AI)
 
-A card-style blog (big image, source name, category pill, headline, "Read More") that fills and
-updates itself from free RSS feeds and free APIs (Wikipedia, NASA, Internet Archive). No server, no database service, no paid API.
+A card-style blog (big image, source, category pill, headline, "Read More") that fills itself
+every few hours. **Every card opens a story page on your own website, and every image is saved on
+your own website.** No click sends a visitor to another site. No server, no paid API.
+
+## Where the content comes from
+
+Only sources whose text may legally be reused, so full stories can live on your site:
+
+| Source | What | Licence |
+| --- | --- | --- |
+| Wikipedia | featured + most-read articles, "on this day" | CC BY-SA 4.0 |
+| Wikinews | latest published news articles | CC BY 2.5 |
+| NASA | news feed, Astronomy Picture of the Day, Image Library | generally public domain |
+| Internet Archive | videos, played inside the page with the Archive's embed player | per item (mostly public domain collections) |
+
+Each story page ends with a "Credits and licence" box (author, licence and source address written
+as plain text, so nothing links out). Do not remove it: the licences require it.
+
+Not included: commercial news sites (BBC, The Hindu, Times of India ...). Copying their full articles
+onto your site is copyright infringement. Their RSS feeds only give headlines, so they cannot
+become on-site stories.
+
+Rules the fetcher follows: a story needs real text (200+ characters) and its own image, otherwise
+it is skipped; Wikipedia/Wikinews images only from free-licence Commons files; APOD only when the
+picture has no photographer copyright; images over the size limit are skipped.
 
 ## How it works
 
-Three free kinds of sources, all collected automatically:
-
-1. **RSS news feeds** (`scripts/fetch.mjs`): headlines from The Hindu, BBC, NDTV, The Verge etc.
-2. **Free APIs** (`scripts/fetch-apis.mjs`, no paid AI, no key needed):
-   - **Wikipedia**: the featured article and "on this day" events.
-   - **NASA**: Astronomy Picture of the Day and the NASA Image Library.
-   - **Internet Archive**: newest uploads from the collections you choose.
-3. **Build** (`scripts/build.mjs`) turns everything into plain HTML in `blog/`: card feed, category
-   tabs, pagination, `sitemap.xml`, `rss.xml`, and one **"Today in History" page per day** on your
-   own domain (Wikipedia events + featured article + NASA picture, with credits and links).
-
-Cards store only the headline, a short snippet, the image link and a link to the original page.
-`data/items.json` is the growing database (up to `maxItems`, default 3000) and `data/daily/` keeps
-one file per day.
-
-`.github/workflows/update-blog.yml` runs all of this **every 4 hours**, commits to `main`, and
-GitHub Pages publishes it. You do nothing.
-
-**Licences:** Wikipedia text is CC BY-SA 4.0, so daily pages credit and link it. NASA and Internet
-Archive items are shown as link-out cards (image credits on the original pages). Check the terms of
-any extra source you add.
-
-Optional: a free NASA key (https://api.nasa.gov) avoids rate limits on the shared default key. Add it
-as repository secret `NASA_API_KEY`.
+1. `scripts/fetch.mjs` reads the sources, saves full text to `data/items.json` (up to `maxItems`,
+   default 400) and downloads each image to `data/img/` (old ones are deleted to keep the repo small).
+2. `scripts/build.mjs` builds plain HTML into `blog/`: card feed, category tabs, pagination, one
+   story page per item, a "Today in History" page per day, `sitemap.xml`, `rss.xml`.
+3. `.github/workflows/update-blog.yml` runs both **every 4 hours** and commits to `main`; GitHub
+   Pages publishes it.
 
 ## First start (one time)
 
-GitHub repo > **Actions** tab > **Update blog** > **Run workflow**. After about a minute the blog
-has its first stories. If the Actions tab asks you to enable workflows, enable them.
-Pages setting: Settings > Pages > Deploy from a branch > `main` / root.
+GitHub repo > **Actions** tab > **Update blog** > **Run workflow**. After a minute or two the blog has
+its first stories. Pages: Settings > Pages > Deploy from a branch > `main` / root.
+Optional free NASA key (https://api.nasa.gov) as repository secret `NASA_API_KEY` avoids rate limits.
 
-## Change the sources and topics
+## Change sources
 
-RSS feeds: edit `feeds` in `blog.config.json` (`name`, `category`, `url`). `category` becomes a tab.
-APIs: edit `sources` in `blog.config.json`:
+Edit `blog.config.json`:
 
 ```json
 "sources": {
-  "wikipedia": true,
+  "wikipedia": { "featured": true, "mostRead": 5 },
+  "wikinews": 5,
   "nasaApod": true,
   "nasaImages": ["nebula", "mars", "hubble"],
   "internetArchive": [
-    { "query": "collection:nasa AND mediatype:(image OR movies)", "category": "Space", "rows": 6 }
+    { "query": "collection:nasa AND mediatype:movies", "category": "Space Videos", "rows": 4 }
   ]
 }
 ```
-`nasaImages` is a list of search topics (one per day in rotation). `internetArchive` takes any
-Internet Archive search query. A source that fails is skipped and retried next run.
-
+`feeds` takes RSS feeds that publish full text under a reusable licence (set `"republish": true`).
 Other settings: `siteName`, `siteUrl`, `basePath` (`/Blog` on a GitHub project site, `""` on a normal
-domain), `pageSize`, `maxItems`, `maxAgeDays`, `itemsPerFeed`.
+domain), `pageSize`, `maxItems`.
 
-## Your own articles (optional, helps Google trust)
+## Your own articles (best for Google trust)
 
-Pages made only of other sites' headlines are thin content for Google. Add your own writing:
-create `content/posts/my-post.md`:
+Pages made only of reused text do not rank well, because Google sees the same text elsewhere.
+Write your own: create `content/posts/my-post.md`
 
 ```md
 ---
@@ -68,24 +71,23 @@ title: How to do X
 description: One sentence (about 150 characters) for Google results.
 date: 2026-12-14
 category: Guides
+image: /blog/images/my-post.jpg
 ---
 
 Your article in Markdown...
 ```
-
-It appears as a card, gets its own page with schema markup, and goes in the sitemap.
+Put images in `content/images/`. It appears as a card with its own page.
 
 ## Run locally
 
 ```bash
-npm run update      # fetch (RSS + APIs) + build
+npm run update      # fetch + build   (Node.js 18 or newer)
 ```
-Needs Node.js 18 or newer. Open `blog/index.html` through any static server.
 
 ## Use on another website
 
-Copy the `blog/` folder to the site so it opens at `yoursite.com/blog/` (set `basePath` to `""`
-and `siteUrl` to that site first). Or drop in the latest links anywhere:
+Copy the `blog/` folder to the site so it opens at `yoursite.com/blog/` (set `basePath` to `""` and
+`siteUrl` to that site first), or show latest links anywhere:
 
 ```html
 <div id="latest-posts"></div>
