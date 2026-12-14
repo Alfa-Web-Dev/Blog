@@ -1,20 +1,34 @@
-# Auto-updating news blog (free, no paid AI, no API keys)
+# Auto-updating blog (free sources, no paid AI)
 
 A card-style blog (big image, source name, category pill, headline, "Read More") that fills and
-updates itself from free RSS feeds. No server, no database service, no paid API.
+updates itself from free RSS feeds and free APIs (Wikipedia, NASA, Internet Archive). No server, no database service, no paid API.
 
 ## How it works
 
-1. `scripts/fetch.mjs` reads the RSS feeds listed in `blog.config.json` and adds new stories to
-   `data/items.json`. This file is the growing database (up to `maxItems`, default 3000; stories
-   older than `maxAgeDays` are not added).
-2. `scripts/build.mjs` turns the database into plain HTML in `blog/`: home feed, one page per
-   category, pagination, `sitemap.xml`, `rss.xml`.
-3. `.github/workflows/update-blog.yml` runs both **every 4 hours** on GitHub, commits the result
-   to `main`, and GitHub Pages publishes it. You do nothing.
+Three free kinds of sources, all collected automatically:
 
-Each card stores only the headline, a short snippet, the image link and the link back to the
-original article. "Read More" opens the original publisher's page, so credit and traffic go to them.
+1. **RSS news feeds** (`scripts/fetch.mjs`): headlines from The Hindu, BBC, NDTV, The Verge etc.
+2. **Free APIs** (`scripts/fetch-apis.mjs`, no paid AI, no key needed):
+   - **Wikipedia**: the featured article and "on this day" events.
+   - **NASA**: Astronomy Picture of the Day and the NASA Image Library.
+   - **Internet Archive**: newest uploads from the collections you choose.
+3. **Build** (`scripts/build.mjs`) turns everything into plain HTML in `blog/`: card feed, category
+   tabs, pagination, `sitemap.xml`, `rss.xml`, and one **"Today in History" page per day** on your
+   own domain (Wikipedia events + featured article + NASA picture, with credits and links).
+
+Cards store only the headline, a short snippet, the image link and a link to the original page.
+`data/items.json` is the growing database (up to `maxItems`, default 3000) and `data/daily/` keeps
+one file per day.
+
+`.github/workflows/update-blog.yml` runs all of this **every 4 hours**, commits to `main`, and
+GitHub Pages publishes it. You do nothing.
+
+**Licences:** Wikipedia text is CC BY-SA 4.0, so daily pages credit and link it. NASA and Internet
+Archive items are shown as link-out cards (image credits on the original pages). Check the terms of
+any extra source you add.
+
+Optional: a free NASA key (https://api.nasa.gov) avoids rate limits on the shared default key. Add it
+as repository secret `NASA_API_KEY`.
 
 ## First start (one time)
 
@@ -24,14 +38,21 @@ Pages setting: Settings > Pages > Deploy from a branch > `main` / root.
 
 ## Change the sources and topics
 
-Edit `feeds` in `blog.config.json`:
+RSS feeds: edit `feeds` in `blog.config.json` (`name`, `category`, `url`). `category` becomes a tab.
+APIs: edit `sources` in `blog.config.json`:
 
 ```json
-{ "name": "BBC Sport", "category": "Sports", "url": "https://feeds.bbci.co.uk/sport/rss.xml" }
+"sources": {
+  "wikipedia": true,
+  "nasaApod": true,
+  "nasaImages": ["nebula", "mars", "hubble"],
+  "internetArchive": [
+    { "query": "collection:nasa AND mediatype:(image OR movies)", "category": "Space", "rows": 6 }
+  ]
+}
 ```
-
-Any site's RSS or Atom feed works. `category` becomes a tab (chip) on the blog. A feed that fails
-is skipped and tried again next run. Check the licence/terms of each source you add.
+`nasaImages` is a list of search topics (one per day in rotation). `internetArchive` takes any
+Internet Archive search query. A source that fails is skipped and retried next run.
 
 Other settings: `siteName`, `siteUrl`, `basePath` (`/Blog` on a GitHub project site, `""` on a normal
 domain), `pageSize`, `maxItems`, `maxAgeDays`, `itemsPerFeed`.
@@ -57,7 +78,7 @@ It appears as a card, gets its own page with schema markup, and goes in the site
 ## Run locally
 
 ```bash
-npm run update      # fetch + build
+npm run update      # fetch (RSS + APIs) + build
 ```
 Needs Node.js 18 or newer. Open `blog/index.html` through any static server.
 

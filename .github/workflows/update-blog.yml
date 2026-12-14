@@ -20,8 +20,14 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Collect new stories from free feeds
+      - name: Collect new stories from free RSS feeds
+        continue-on-error: true
         run: node scripts/fetch.mjs
+      - name: Collect from Wikipedia, NASA and Internet Archive (free APIs)
+        continue-on-error: true
+        env:
+          NASA_API_KEY: ${{ secrets.NASA_API_KEY }} # optional free key from api.nasa.gov
+        run: node scripts/fetch-apis.mjs
       - name: Build blog pages
         run: node scripts/build.mjs
       - name: Commit and publish

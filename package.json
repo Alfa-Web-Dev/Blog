@@ -5,7 +5,8 @@
   "description": "Auto-updating news-card blog from free RSS feeds",
   "scripts": {
     "fetch": "node scripts/fetch.mjs",
+    "fetch:apis": "node scripts/fetch-apis.mjs",
     "build": "node scripts/build.mjs",
-    "update": "node scripts/fetch.mjs && node scripts/build.mjs"
+    "update": "node scripts/fetch.mjs ; node scripts/fetch-apis.mjs ; node scripts/build.mjs"
   }
 }

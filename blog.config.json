@@ -4,7 +4,7 @@
   "basePath": "/Blog",
   "blogPath": "/blog",
   "rootRedirect": true,
-  "description": "Daily news and updates, collected automatically from trusted free sources.",
+  "description": "Daily news, history, space and archive finds, collected automatically from free trusted sources.",
   "language": "en",
   "author": "Alfa Web Dev",
   "logo": "",
@@ -14,17 +14,94 @@
   "maxAgeDays": 30,
   "itemsPerFeed": 15,
   "feeds": [
-    { "name": "The Hindu", "category": "India", "url": "https://www.thehindu.com/news/national/feeder/default.rss" },
-    { "name": "Times of India", "category": "India", "url": "https://timesofindia.indiatimes.com/rssfeedstopstories.cms" },
-    { "name": "NDTV", "category": "India", "url": "https://feeds.feedburner.com/ndtvnews-top-stories" },
-    { "name": "BBC News", "category": "World", "url": "https://feeds.bbci.co.uk/news/world/rss.xml" },
-    { "name": "Al Jazeera", "category": "World", "url": "https://www.aljazeera.com/xml/rss/all.xml" },
-    { "name": "The Verge", "category": "Technology", "url": "https://www.theverge.com/rss/index.xml" },
-    { "name": "Ars Technica", "category": "Technology", "url": "https://feeds.arstechnica.com/arstechnica/index" },
-    { "name": "TechCrunch", "category": "Technology", "url": "https://techcrunch.com/feed/" },
-    { "name": "BBC Business", "category": "Business", "url": "https://feeds.bbci.co.uk/news/business/rss.xml" },
-    { "name": "BBC Science", "category": "Science", "url": "https://feeds.bbci.co.uk/news/science_and_environment/rss.xml" },
-    { "name": "BBC Sport", "category": "Sports", "url": "https://feeds.bbci.co.uk/sport/rss.xml" },
-    { "name": "BBC Entertainment", "category": "Entertainment", "url": "https://feeds.bbci.co.uk/news/entertainment_and_arts/rss.xml" }
-  ]
+    {
+      "name": "The Hindu",
+      "category": "India",
+      "url": "https://www.thehindu.com/news/national/feeder/default.rss"
+    },
+    {
+      "name": "Times of India",
+      "category": "India",
+      "url": "https://timesofindia.indiatimes.com/rssfeedstopstories.cms"
+    },
+    {
+      "name": "NDTV",
+      "category": "India",
+      "url": "https://feeds.feedburner.com/ndtvnews-top-stories"
+    },
+    {
+      "name": "BBC News",
+      "category": "World",
+      "url": "https://feeds.bbci.co.uk/news/world/rss.xml"
+    },
+    {
+      "name": "Al Jazeera",
+      "category": "World",
+      "url": "https://www.aljazeera.com/xml/rss/all.xml"
+    },
+    {
+      "name": "The Verge",
+      "category": "Technology",
+      "url": "https://www.theverge.com/rss/index.xml"
+    },
+    {
+      "name": "Ars Technica",
+      "category": "Technology",
+      "url": "https://feeds.arstechnica.com/arstechnica/index"
+    },
+    {
+      "name": "TechCrunch",
+      "category": "Technology",
+      "url": "https://techcrunch.com/feed/"
+    },
+    {
+      "name": "BBC Business",
+      "category": "Business",
+      "url": "https://feeds.bbci.co.uk/news/business/rss.xml"
+    },
+    {
+      "name": "BBC Science",
+      "category": "Science",
+      "url": "https://feeds.bbci.co.uk/news/science_and_environment/rss.xml"
+    },
+    {
+      "name": "BBC Sport",
+      "category": "Sports",
+      "url": "https://feeds.bbci.co.uk/sport/rss.xml"
+    },
+    {
+      "name": "BBC Entertainment",
+      "category": "Entertainment",
+      "url": "https://feeds.bbci.co.uk/news/entertainment_and_arts/rss.xml"
+    }
+  ],
+  "sources": {
+    "wikipedia": true,
+    "nasaApod": true,
+    "nasaImages": [
+      "nebula",
+      "galaxy",
+      "mars",
+      "moon",
+      "earth from space",
+      "hubble",
+      "james webb",
+      "aurora",
+      "solar system",
+      "astronaut"
+    ],
+    "nasaImagesPerRun": 4,
+    "internetArchive": [
+      {
+        "query": "collection:nasa AND mediatype:(image OR movies)",
+        "category": "Space",
+        "rows": 6
+      },
+      {
+        "query": "collection:prelinger AND mediatype:movies",
+        "category": "Archive",
+        "rows": 4
+      }
+    ]
+  }
 }

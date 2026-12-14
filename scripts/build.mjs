@@ -151,7 +151,32 @@ const postItems = posts.map((p) => ({
   internal: true,
 }));
 
-const items = [...feedItems, ...postItems].sort((a, b) => b.published.localeCompare(a.published));
+// 3) Daily digests collected by scripts/fetch-apis.mjs (Wikipedia + NASA), one page per day
+const dailyDir = process.env.DAILY_DIR || path.join(root, "data", "daily");
+const digests = (fs.existsSync(dailyDir) ? fs.readdirSync(dailyDir) : [])
+  .filter((f) => /^\d{4}-\d{2}-\d{2}\.json$/.test(f))
+  .map((f) => JSON.parse(fs.readFileSync(path.join(dailyDir, f), "utf8")))
+  .filter((d) => d.featured || (d.events || []).length || d.apod)
+  .sort((a, b) => b.date.localeCompare(a.date));
+const longDate = (d, withYear = false) =>
+  new Date(d + "T00:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "long", ...(withYear ? { year: "numeric" } : {}), timeZone: "UTC" });
+const httpsOnly = (u) => (/^https:\/\//i.test(u || "") ? u : "");
+const digestItems = digests.map((d) => {
+  const ev = (d.events || [])[Math.floor((d.events || []).length / 2)];
+  return {
+    id: "daily-" + d.date,
+    title: `Today in History: ${longDate(d.date, true)}`,
+    summary: ev ? `${ev.year}: ${ev.text}` : d.featured?.extract || "",
+    link: `${bp}/daily/${d.date}/`,
+    image: httpsOnly(d.featured?.image || d.apod?.image),
+    source: cfg.siteName,
+    category: "Today in History",
+    published: `${d.date}T00:00:00.000Z`,
+    internal: true,
+  };
+});
+
+const items = [...feedItems, ...postItems, ...digestItems].sort((a, b) => b.published.localeCompare(a.published));
 const categories = [...new Set(items.map((i) => i.category))]
   .map((c) => ({ name: c, slug: slugify(c), count: items.filter((i) => i.category === c).length }))
   .sort((a, b) => b.count - a.count);
@@ -331,6 +356,68 @@ ${p.html}
   );
 }
 
+// daily digest pages: Wikipedia (CC BY-SA 4.0) + NASA, credited and linked
+for (const d of digests) {
+  const url = `${bp}/daily/${d.date}/`;
+  const link = (u, t) => `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(t)}</a>`;
+  const parts = [];
+  if ((d.events || []).length) {
+    parts.push(`<h2>On this day, ${esc(longDate(d.date))}</h2>\n<ul class="events">${d.events
+      .map((e) => `<li><strong>${esc(e.year)}</strong> – ${esc(e.text)}${e.pages?.length ? ` <span class="rel">(${e.pages.map((p) => link(p.url, p.title)).join(", ")})</span>` : ""}</li>`)
+      .join("")}</ul>`);
+  }
+  if (d.featured) {
+    const f = d.featured;
+    parts.push(`<h2>Featured article on Wikipedia</h2>
+<h3>${f.url ? link(f.url, f.title) : esc(f.title)}</h3>
+${httpsOnly(f.image) ? `<img src="${esc(f.image)}" alt="${esc(f.title)}" loading="lazy" referrerpolicy="no-referrer">` : ""}
+${f.description ? `<p><em>${esc(f.description)}</em></p>` : ""}
+<p>${esc(f.extract)}</p>${f.url ? `<p>${link(f.url, "Read the full article on Wikipedia")}</p>` : ""}`);
+  }
+  if (d.apod) {
+    const a = d.apod;
+    const text = a.explanation.length > 700 ? a.explanation.slice(0, 700).replace(/\s+\S*$/, "") + "…" : a.explanation;
+    parts.push(`<h2>NASA Astronomy Picture of the Day</h2>
+<h3>${link(a.url, a.title)}</h3>
+${httpsOnly(a.image) ? `<img src="${esc(a.image)}" alt="${esc(a.title)}" loading="lazy" referrerpolicy="no-referrer">` : ""}
+<p class="src-note">${a.copyright ? `Image credit and copyright: ${esc(a.copyright)}` : "Image credit: NASA"}${a.isVideo ? " (today's APOD is a video; open the link to watch)" : ""}</p>
+<p>${esc(text)}</p><p>${link(a.url, "Full explanation on NASA APOD")}</p>`);
+  }
+  write(
+    `daily/${d.date}/index.html`,
+    page({
+      title: `Today in History: ${longDate(d.date, true)} | ${cfg.siteName}`,
+      description: `What happened on ${longDate(d.date)}: events from history, Wikipedia's featured article and NASA's picture of the day.`,
+      path: url,
+      type: "article",
+      image: httpsOnly(d.featured?.image || d.apod?.image),
+      chips: chipsFor("today-in-history"),
+      ld: [
+        {
+          "@context": "https://schema.org",
+          "@type": "Article",
+          headline: `Today in History: ${longDate(d.date, true)}`,
+          datePublished: d.date,
+          dateModified: d.date,
+          mainEntityOfPage: abs(url),
+          url: abs(url),
+          inLanguage: lang,
+          author: { "@type": "Organization", name: cfg.siteName },
+          publisher,
+        },
+        crumbs([["Home", abs(base + "/")], ["Blog", abs(`${bp}/`)], [`Today in History: ${longDate(d.date, true)}`, abs(url)]]),
+      ],
+      body: `<article class="article">
+<nav class="crumbs" aria-label="Breadcrumb"><a href="${base}/">Home</a> › <a href="${bp}/">Blog</a></nav>
+<h1>Today in History: ${esc(longDate(d.date, true))}</h1>
+<p class="meta">Compiled automatically from Wikipedia and NASA.</p>
+${parts.join("\n")}
+<p class="src-note">Wikipedia text is available under the <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA 4.0</a> licence; follow the links to each article for authors and image credits. NASA content courtesy of NASA; see the linked pages for image credits.</p>
+</article>`,
+    }),
+  );
+}
+
 // sitemap (listing pages + articles; external stories are not our pages)
 const latest = posts[0]?.updated || today;
 write(
@@ -339,6 +426,7 @@ write(
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
 ${listUrls.map((u) => `<url><loc>${esc(abs(u))}</loc><lastmod>${today}</lastmod></url>`).join("\n")}
 ${posts.map((p) => `<url><loc>${esc(abs(`${bp}/${p.slug}/`))}</loc><lastmod>${p.updated || latest}</lastmod></url>`).join("\n")}
+${digests.map((d) => `<url><loc>${esc(abs(`${bp}/daily/${d.date}/`))}</loc><lastmod>${d.date}</lastmod></url>`).join("\n")}
 </urlset>
 `,
 );
@@ -416,6 +504,7 @@ main{max-width:560px;margin:0 auto;padding:16px}
 .article blockquote{margin:1em 0;padding-left:1em;border-left:4px solid #ddd;color:#555}
 .crumbs{color:#777;font-size:14px}
 .site-footer{max-width:560px;margin:0 auto;padding:8px 16px 32px;color:#888;font-size:13px;text-align:center}
+.events{padding-left:1.1em}.events li{margin:.7em 0}.rel{color:#777;font-size:.9em}.src-note{color:#777;font-size:13px}
 `,
 );
 
@@ -432,4 +521,4 @@ if (cfg.rootRedirect) {
   fs.writeFileSync(path.join(root, ".nojekyll"), "");
 }
 
-console.log(`Built ${items.length} card(s) (${feedItems.length} stories, ${posts.length} articles), ${categories.length} categories (live at ${abs(`${bp}/`)})`);
+console.log(`Built ${items.length} card(s) (${feedItems.length} stories, ${posts.length} articles, ${digests.length} daily pages), ${categories.length} categories (live at ${abs(`${bp}/`)})`);
