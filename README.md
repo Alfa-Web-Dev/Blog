@@ -1,95 +1,85 @@
-# Auto-updating blog (free sources, no paid AI)
+# Daily-regenerated blog (free sources, no paid AI)
 
-A card-style blog (big image, source, category pill, headline, "Read More") that fills itself
-every few hours. **Every card opens a story page on your own website, and every image is saved on
-your own website.** No click sends a visitor to another site. No server, no paid API.
+Every day the whole blog is **deleted and rebuilt from scratch** with fresh stories: thousands of
+card-style pages (image, source, category, headline, "Read More"). Every card opens a story page
+on your own website, and no click sends a visitor to another site. Nothing is committed to the
+repository, so it never grows.
 
-## Where the content comes from
+## How a day works
 
-Only sources whose text may legally be reused, so full stories can live on your site:
+`.github/workflows/update-blog.yml` runs every day at 02:00 IST:
 
-| Source | What | Licence |
-| --- | --- | --- |
-| Wikipedia | featured + most-read articles, "on this day" | CC BY-SA 4.0 |
-| Wikinews | latest published news articles | CC BY 2.5 |
-| NASA | news feed, Astronomy Picture of the Day, Image Library | generally public domain |
-| Internet Archive | videos, played inside the page with the Archive's embed player | per item (mostly public domain collections) |
+1. `scripts/fetch.mjs` starts with an empty database and collects stories (full text) from free
+   sources. Wikipedia's most-viewed articles of the last 90 days make up most of it.
+2. `scripts/build.mjs` writes the complete site into `dist/`: card feed, category tabs, pagination,
+   one page per story, a "Today in History" page, `sitemap.xml`, `rss.xml`.
+3. The site is published to GitHub Pages as one package. Yesterday's version is replaced.
 
-Each story page ends with a "Credits and licence" box (author, licence and source address written
-as plain text, so nothing links out). Do not remove it: the licences require it.
+If the sources are down and too few stories arrive (`minStories`), the run stops with an error and
+yesterday's site stays online. A story's web address is built from its title, so an article that
+appears again tomorrow keeps the same address.
 
-Not included: commercial news sites (BBC, The Hindu, Times of India ...). Copying their full articles
-onto your site is copyright infringement. Their RSS feeds only give headlines, so they cannot
-become on-site stories.
+## One-time setup
 
-Rules the fetcher follows: a story needs real text (200+ characters) and its own image, otherwise
-it is skipped; Wikipedia/Wikinews images only from free-licence Commons files; APOD only when the
-picture has no photographer copyright; images over the size limit are skipped.
+1. GitHub repo > **Settings > Pages > Build and deployment > Source: GitHub Actions**.
+2. **Actions** tab > **Update blog** > **Run workflow**. For a first test type `200` in the
+   `target` box, then run it again empty for the full size.
 
-## How it works
+Optional: a free NASA key from https://api.nasa.gov as repository secret `NASA_API_KEY`.
 
-1. `scripts/fetch.mjs` reads the sources, saves full text to `data/items.json` (up to `maxItems`,
-   default 400) and downloads each image to `data/img/` (old ones are deleted to keep the repo small).
-2. `scripts/build.mjs` builds plain HTML into `blog/`: card feed, category tabs, pagination, one
-   story page per item, a "Today in History" page per day, `sitemap.xml`, `rss.xml`.
-3. `.github/workflows/update-blog.yml` runs both **every 4 hours** and commits to `main`; GitHub
-   Pages publishes it.
+## Size settings (`blog.config.json`)
 
-## First start (one time)
+- `dailyTarget`: stories per day from Wikipedia (default 10000, maximum 30000).
+- `sources.wikipedia.topDays`: how many past days of "most viewed" lists to draw from. Raise it if
+  the log of a run says fewer stories than `dailyTarget`.
+- `sources.nasaImagesPerTopic`, `sources.internetArchive[].rows`, `sources.wikinews`: other sources.
 
-GitHub repo > **Actions** tab > **Update blog** > **Run workflow**. After a minute or two the blog has
-its first stories. Pages: Settings > Pages > Deploy from a branch > `main` / root.
-Optional free NASA key (https://api.nasa.gov) as repository secret `NASA_API_KEY` avoids rate limits.
+Limits that cannot be raised on GitHub Pages: the published site may be 1 GB, a job may run 6 hours,
+and only so many articles exist: 100,000 stories a day is not possible here.
 
-## Change sources
+## Content rules
 
-Edit `blog.config.json`:
+Only text that may be reused: Wikipedia (CC BY-SA 4.0), Wikinews (CC BY 2.5), NASA (generally not
+copyrighted), Internet Archive videos (played with the Archive's embed player). Each story ends with
+a "Credits and licence" box; do not remove it. A story needs 600+ characters of text and a free-licence
+image (pictures load from Wikimedia/NASA/Archive servers; nothing is copied to your repo). Adult topics
+are filtered out (extend with `sources.wikipedia.exclude`, a list of words).
 
-```json
-"sources": {
-  "wikipedia": { "featured": true, "mostRead": 5 },
-  "wikinews": 5,
-  "nasaApod": true,
-  "nasaImages": ["nebula", "mars", "hubble"],
-  "internetArchive": [
-    { "query": "collection:nasa AND mediatype:movies", "category": "Space Videos", "rows": 4 }
-  ]
-}
-```
-`feeds` takes RSS feeds that publish full text under a reusable licence (set `"republish": true`).
-Other settings: `siteName`, `siteUrl`, `basePath` (`/Blog` on a GitHub project site, `""` on a normal
-domain), `pageSize`, `maxItems`.
+## Google and trust: read this
 
-## Your own articles (best for Google trust)
+Google's spam policy on **scaled content abuse** targets mass-produced pages that add little value.
+Thousands of pages made from Wikipedia text, wiped and recreated every day, are the textbook case, and
+Google already has that text. Expect little or no search ranking, and possibly a penalty for the whole
+domain. So:
 
-Pages made only of reused text do not rank well, because Google sees the same text elsewhere.
-Write your own: create `content/posts/my-post.md`
+- Do not run this on your main websites' domains. Keep it on its own address.
+- To build trust for your real sites, write your own articles (below) and link them from your sites.
+
+## Your own articles
+
+Create `content/posts/my-post.md`; it is kept (not wiped) and appears as a card with its own page:
 
 ```md
 ---
 title: How to do X
 description: One sentence (about 150 characters) for Google results.
-date: 2026-12-14
+date: 2026-12-15
 category: Guides
 image: /blog/images/my-post.jpg
 ---
 
 Your article in Markdown...
 ```
-Put images in `content/images/`. It appears as a card with its own page.
+Put images in `content/images/`.
 
 ## Run locally
 
 ```bash
-npm run update      # fetch + build   (Node.js 18 or newer)
+DAILY_TARGET=200 npm run update   # fetch + build into dist/   (Node.js 18 or newer)
 ```
+Serve `dist/` with any static server (`/Blog/` is the base path; set `basePath` to `""` to change it).
 
-## Use on another website
+## Old files
 
-Copy the `blog/` folder to the site so it opens at `yoursite.com/blog/` (set `basePath` to `""` and
-`siteUrl` to that site first), or show latest links anywhere:
-
-```html
-<div id="latest-posts"></div>
-<script src="/blog/latest.js" async></script>
-```
+`blog/`, `index.html` and `.nojekyll` in the repository root are the last version published the old
+way. They are not used once Pages is set to GitHub Actions; you can delete them then.

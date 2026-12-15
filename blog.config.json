@@ -10,7 +10,7 @@
   "logo": "",
   "nav": [],
   "pageSize": 20,
-  "maxItems": 400,
+  "maxItems": 35000,
   "feeds": [
     {
       "name": "NASA",
@@ -27,9 +27,11 @@
   "sources": {
     "wikipedia": {
       "featured": true,
-      "mostRead": 5
+      "topDays": 90,
+      "minChars": 600,
+      "concurrency": 4
     },
-    "wikinews": 5,
+    "wikinews": 30,
     "nasaApod": true,
     "nasaImages": [
       "nebula",
@@ -41,20 +43,32 @@
       "james webb",
       "aurora",
       "solar system",
-      "astronaut"
+      "astronaut",
+      "jupiter",
+      "saturn",
+      "comet",
+      "supernova",
+      "space shuttle",
+      "rocket launch",
+      "international space station",
+      "black hole"
     ],
-    "nasaImagesPerRun": 4,
+    "nasaImagesPerTopic": 40,
     "internetArchive": [
       {
         "query": "collection:nasa AND mediatype:movies",
         "category": "Space Videos",
-        "rows": 4
+        "rows": 150
       },
       {
         "query": "collection:prelinger AND mediatype:movies",
         "category": "Archive Films",
-        "rows": 4
+        "rows": 150
       }
     ]
-  }
+  },
+  "dailyTarget": 10000,
+  "freshEachRun": true,
+  "downloadImages": false,
+  "minStories": 100
 }

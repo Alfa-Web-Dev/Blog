@@ -12,7 +12,8 @@ const base = trimSlashes(cfg.basePath) ? "/" + trimSlashes(cfg.basePath) : "";
 const bp = base + (trimSlashes(cfg.blogPath) ? "/" + trimSlashes(cfg.blogPath) : "");
 const lang = cfg.language || "en";
 const pageSize = cfg.pageSize || 20;
-const outDir = path.join(root, "blog");
+const distDir = path.join(root, "dist");
+const outDir = path.join(distDir, "blog");
 const today = new Date().toISOString().slice(0, 10);
 
 const esc = (s) =>
@@ -114,9 +115,10 @@ const dbFile = process.env.ITEMS_FILE || path.join(root, "data", "items.json");
 const imgSrc = (file) => `${bp}/img/${file}`;
 
 // 1) Stories collected by scripts/fetch.mjs (full text + our own copy of the image)
+const isUrl = (v) => /^https?:\/\//.test(v);
 const stories = (fs.existsSync(dbFile) ? JSON.parse(fs.readFileSync(dbFile, "utf8")) : [])
-  .filter((i) => i.slug && i.image && fs.existsSync(path.join(imgDir, i.image)))
-  .map((i) => ({ ...i, url: `${bp}/story/${i.slug}/`, imageSrc: imgSrc(i.image) }));
+  .filter((i) => i.slug && i.image && (isUrl(i.image) || fs.existsSync(path.join(imgDir, i.image))))
+  .map((i) => ({ ...i, url: `${bp}/story/${i.slug}/`, imageSrc: isUrl(i.image) ? i.image : imgSrc(i.image) }));
 const storyByLink = new Map(stories.map((s) => [s.link, s]));
 
 // 2) Your own articles in content/posts/*.md
@@ -187,6 +189,25 @@ const categories = [...new Set(items.map((i) => i.category))]
   .map((c) => ({ name: c, slug: slugify(c), count: items.filter((i) => i.category === c).length }))
   .sort((a, b) => b.count - a.count);
 
+const byCat = new Map();
+for (const it of items) {
+  if (!byCat.has(it.category)) byCat.set(it.category, []);
+  byCat.get(it.category).push(it);
+}
+const catPos = new Map();
+for (const list of byCat.values()) list.forEach((it, i) => catPos.set(it.link, i));
+function relatedFor(link, category) {
+  const list = byCat.get(category) || [];
+  const i = catPos.get(link) ?? 0;
+  const out = [];
+  for (let k = 1; k < list.length && out.length < 4; k++) out.push(list[(i + k) % list.length]);
+  for (const it of items) {
+    if (out.length >= 4) break;
+    if (it.link !== link && !out.includes(it)) out.push(it);
+  }
+  return out;
+}
+
 // ---------- HTML ----------
 const nav = (cfg.nav || [])
   .map((n) => `<a href="${esc(rootRel(n.url) ? base + n.url : n.url)}">${esc(n.label)}</a>`)
@@ -200,7 +221,7 @@ const HEART = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7.5-
 function card(it) {
   const hue = hueOf(it.category);
   const media = it.imageSrc
-    ? `<img src="${esc(it.imageSrc)}" alt="${esc(it.title)}" loading="lazy" decoding="async">`
+    ? `<img src="${esc(it.imageSrc)}" alt="${esc(it.title)}" loading="lazy" decoding="async" onerror="this.style.display=\'none\'">`
     : `<div class="ph" style="background:linear-gradient(135deg,hsl(${hue} 65% 48%),hsl(${(hue + 55) % 360} 65% 28%))"></div>`;
   return `<article class="card" data-id="${esc(it.id)}">
 <div class="media"><a class="imglink" href="${esc(it.link)}" aria-label="${esc(it.title)}">${media}</a>
@@ -256,7 +277,7 @@ const crumbs = (list) => ({
 const publisher = { "@type": "Organization", name: cfg.siteName, url: siteUrl, ...(cfg.logo ? { logo: { "@type": "ImageObject", url: cfg.logo } } : {}) };
 
 // ---------- write output ----------
-fs.rmSync(outDir, { recursive: true, force: true });
+fs.rmSync(distDir, { recursive: true, force: true }); // every build starts from nothing
 fs.mkdirSync(outDir, { recursive: true });
 const write = (rel, content) => {
   const f = path.join(outDir, rel);
@@ -265,8 +286,11 @@ const write = (rel, content) => {
 };
 
 // copy only the images that are used
-fs.mkdirSync(path.join(outDir, "img"), { recursive: true });
-for (const s of stories) fs.copyFileSync(path.join(imgDir, s.image), path.join(outDir, "img", s.image));
+for (const s of stories) {
+  if (isUrl(s.image)) continue;
+  fs.mkdirSync(path.join(outDir, "img"), { recursive: true });
+  fs.copyFileSync(path.join(imgDir, s.image), path.join(outDir, "img", s.image));
+}
 
 const chipsFor = (active) =>
   `<div class="chips"><a class="chip${active === "" ? " on" : ""}" href="${bp}/">All</a>${categories
@@ -326,8 +350,7 @@ for (const c of categories) {
 
 // story pages: full text + our own copy of the image; no link leaves this website
 for (const s of stories) {
-  const related = items.filter((i) => i.link !== s.url && i.category === s.category).slice(0, 4);
-  const more = related.length < 4 ? items.filter((i) => i.link !== s.url && !related.includes(i)).slice(0, 4 - related.length) : [];
+  const related = relatedFor(s.url, s.category);
   const media = s.embed
     ? `<div class="embed"><iframe src="https://archive.org/embed/${esc(s.embed)}" title="${esc(s.title)}" loading="lazy" allowfullscreen sandbox="allow-scripts allow-same-origin allow-presentation"></iframe></div>`
     : `<figure><img src="${esc(s.imageSrc)}" alt="${esc(s.title)}"><figcaption>${esc(s.imageCredit)}</figcaption></figure>`;
@@ -360,13 +383,13 @@ for (const s of stories) {
       body: `<article class="article">
 <nav class="crumbs" aria-label="Breadcrumb"><a href="${base}/">Home</a> › <a href="${bp}/">Blog</a> › <a href="${bp}/category/${slugify(s.category)}/">${esc(s.category)}</a></nav>
 <h1>${esc(s.title)}</h1>
-<p class="meta">${esc(s.source)} · <time datetime="${s.published}">${fmtDate(s.published)}</time></p>
+<p class="meta">${esc(s.source)} · ${s.dateLabel === "Updated" ? "Updated " : ""}<time datetime="${s.published}">${fmtDate(s.published)}</time></p>
 ${media}
 ${renderBody(s.body)}
 <section class="credit"><h2>Credits and licence</h2><p>${esc(s.credit)}</p>${s.embed ? `<p>${esc(s.imageCredit)}</p>` : ""}</section>
 </article>
 <section class="related"><h2>More stories</h2>
-${[...related, ...more].map(card).join("\n")}
+${related.map(card).join("\n")}
 </section>`,
       scripts: favScript,
     }),
@@ -571,10 +594,10 @@ if (fs.existsSync(imgs)) fs.cpSync(imgs, path.join(outDir, "images"), { recursiv
 // optional: root index.html that sends visitors to the blog (useful for GitHub Pages)
 if (cfg.rootRedirect) {
   fs.writeFileSync(
-    path.join(root, "index.html"),
+    path.join(distDir, "index.html"),
     `<!doctype html>\n<html lang="${esc(lang)}"><head><meta charset="utf-8"><title>${esc(cfg.siteName)} Blog</title>\n<meta http-equiv="refresh" content="0; url=${esc(bp)}/">\n<link rel="canonical" href="${esc(abs(`${bp}/`))}"></head>\n<body><p><a href="${esc(bp)}/">Open the ${esc(cfg.siteName)} blog</a></p></body></html>\n`,
   );
-  fs.writeFileSync(path.join(root, ".nojekyll"), "");
+  fs.writeFileSync(path.join(distDir, ".nojekyll"), "");
 }
 
 console.log(`Built ${items.length} card(s): ${stories.length} stories, ${posts.length} own articles, ${digests.length} daily pages, ${categories.length} categories (live at ${abs(`${bp}/`)})`);
